@@ -125,9 +125,6 @@ int __init kernelsu_init(void)
         ksu_spoof_version(spoof_release, spoof_version);
     }
 
-        return ret;
-    }
-
 #ifdef CONFIG_KSU_SUSFS
     susfs_init();
 #endif // #ifdef KSU_SUSFS

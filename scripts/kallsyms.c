@@ -85,6 +85,7 @@ static char *sym_name(const struct sym_entry *s)
 
 static bool is_ignored_symbol(const char *name, char type)
 {
+	const char * const *p;
 
 	/* KernelSU / susfs symbols, will be removed in compile time when the feature is enabled. */
 	static const char * const ksu_susfs_prefixes[] = {

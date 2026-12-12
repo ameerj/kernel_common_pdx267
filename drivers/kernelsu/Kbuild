@@ -8,6 +8,21 @@ kernelsu-objs += feature/sucompat.o
 
 kernelsu-objs += hook/setuid_hook.o
 
+# mount_hide.c patches the proc file_operations .open slots through
+# ksu_patch_text (setuid_hook.c calls ksu_mount_hide_init/exit). The 10_
+# Kbuild dropped hook/*/patch_memory.o because their newer tree's mount_hide
+# did not need it, but v3.0.0 mount_hide.c:457/473 still does (build #4 link
+# error: undefined symbol ksu_patch_text). Re-add patch_memory only -- the
+# syscall_hook/lsm_hook/tp_marker/event_bridge stack stays dead: source-level
+# hooks replace it (50_add_susfs + sucompat).
+ifeq ($(CONFIG_ARM64),y)
+kernelsu-objs += hook/arm64/patch_memory.o
+else ifeq ($(CONFIG_X86_64),y)
+kernelsu-objs += hook/x86_64/patch_memory.o
+else ifeq ($(CONFIG_RISCV),y)
+kernelsu-objs += hook/riscv64/patch_memory.o
+endif
+
 kernelsu-objs += infra/file_wrapper.o
 kernelsu-objs += infra/event_queue.o
 kernelsu-objs += infra/seccomp_cache.o

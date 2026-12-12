@@ -129,8 +129,6 @@ int __init kernelsu_init(void)
     susfs_init();
 #endif // #ifdef KSU_SUSFS
 
-    ksu_module_blacklist_init();
-
     ksu_feature_init();
 
     ksu_supercalls_init();

@@ -3,7 +3,18 @@
 set -euo pipefail
 
 die() { printf 'pdx267: %s\n' "$*" >&2; exit 1; }
-[[ $# == 0 ]] || die 'Usage: common/scripts/pdx267/build.sh'
+
+# Optional flag: --sukisu builds the SukiSU-Nova + SUSFS kernel by layering
+# sukisu_defconfig.fragment on gki_defconfig (present on the
+# pdx267/sukisu-nova-susfs branch). Without it, the stock baseline is built.
+sukisu=0
+case $# in
+    0) ;;
+    1) [[ $1 == --sukisu ]] || die 'Usage: common/scripts/pdx267/build.sh [--sukisu]'
+       sukisu=1 ;;
+    *) die 'Usage: common/scripts/pdx267/build.sh [--sukisu]' ;;
+esac
+
 [[ $(uname -sm) == 'Linux x86_64' ]] || die 'Use an x86-64 Linux host.'
 command -v repo >/dev/null || die 'Install the Android repo launcher and add it to PATH.'
 
@@ -23,15 +34,32 @@ cmp -s "$manifest" .repo/manifests/default.xml ||
     die 'Local manifest overrides are not supported in this pinned workspace.'
 repo sync -c --no-tags --no-clone-bundle --fail-fast -j4
 
-tools/bazel build --config=fast //common:kernel_aarch64
+# Build configuration: --sukisu layers the SukiSU/SUSFS defconfig fragment on
+# top of gki_defconfig and writes to a separate output directory.
+fragment=()
+configs=(--config=fast)
+config_checks=('CONFIG_ARM64_4K_PAGES=y')
+if [[ $sukisu == 1 ]]; then
+    [[ -f $src/sukisu_defconfig.fragment ]] ||
+        die '--sukisu requires sukisu_defconfig.fragment (pdx267/sukisu-nova-susfs branch).'
+    fragment=(--defconfig_fragment=//common:sukisu_defconfig.fragment)
+    configs+=(--config=stamp)
+    config_checks+=('CONFIG_KSU=y' 'CONFIG_KSU_SUSFS=y')
+    dest="$PWD/out/pdx267/73.1.A.2.100-sukisu"
+else
+    dest="$PWD/out/pdx267/73.1.A.2.100"
+fi
+
+tools/bazel build "${configs[@]}" "${fragment[@]}" //common:kernel_aarch64
 image=bazel-bin/common/kernel_aarch64/Image
 [[ -s $image ]] || die 'Kleaf did not produce the ARM64 Image.'
-dest="$PWD/out/pdx267/73.1.A.2.100"
 mkdir -p -- "$dest"
 work=$(mktemp -d -- "$dest/.pack.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 "$src/scripts/extract-ikconfig" "$image" > "$work/config"
-grep -qx 'CONFIG_ARM64_4K_PAGES=y' "$work/config" || die 'Image does not use 4 KiB pages.'
+for check in "${config_checks[@]}"; do
+    grep -qx "$check" "$work/config" || die "Image does not set $check."
+done
 
 boot="$work/boot.img"
 avb=prebuilts/kernel-build-tools/linux_musl-x86/bin/avbtool

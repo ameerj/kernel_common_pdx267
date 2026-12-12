@@ -1,4 +1,52 @@
-# How do I submit patches to Android Common Kernels
+# Xperia 1 VIII (pdx267) kernel development
+
+Stock baseline for the Sony Xperia 1 VIII XQ-GE74 (Customized HK firmware
+`73.1.A.2.100`). The device runs Android 17; its 4 KiB ARM64 kernel comes from
+the Android 16 GKI line. The upstream base is
+[`android16-6.12-2026-03_r59`](https://github.com/aosp-mirror-neo/kernel_common/tree/android16-6.12-2026-03_r59),
+commit `202a62288cb6884f0bdcea8a8d47a1a8c4d3e143` (Google CI build `15926011`).
+The `pdx267/dev` branch builds the stock kernel source, without SukiSU or
+SUSFS. It does not reproduce the separate custom boot image. Device changes
+belong in commits on this branch, not in a second copy as patch files.
+
+## Build the kernel and boot image
+
+Use x86-64 Linux (or WSL2 on its Linux filesystem) with Git, the Android
+[`repo` launcher](https://source.android.com/docs/setup/download#installing-repo),
+and space for the GKI tools and build outputs. Start with a dedicated empty
+directory: Kleaf expects the kernel checkout to be named `common`.
+
+```sh
+mkdir pdx267-work && cd pdx267-work
+git clone --single-branch --branch pdx267/dev https://github.com/ameerj/kernel_common.git common
+./common/scripts/pdx267/build.sh
+```
+
+The script syncs Google's pinned build tools into the parent directory and
+builds the files in **your checkout**, including uncommitted kernel edits.
+It never syncs or replaces `common`. The dependency manifest comes from the
+[CI build manifest](https://ci.android.com/builds/submitted/15926011/kernel_aarch64/latest/raw/manifest_15926011.xml)
+(original SHA-256 `6309eb8c65a33fc8415b09d578849c88fedf237a8d7b6a51c7c71cb99e0ad38d`);
+only the externally owned `common` project and the superproject were removed.
+
+Outputs relative to the workspace:
+
+- `bazel-bin/common/kernel_aarch64/Image` is the raw kernel.
+- `out/pdx267/73.1.A.2.100/boot.img` is the **boot** partition image, not
+  `init_boot` or `vendor_boot`. The build verifies its AVB hash, unpacks it,
+  checks the kernel against the Kleaf output, and prints its SHA-256.
+
+Packaging needs no Sony firmware download: this firmware uses a v4 boot header
+with an empty ramdisk and command line. The 96 MiB partition size, rollback
+index and boot properties come from the stock `boot.img` (SHA-256
+`b4b069fb37eee18db04156cbd3b76607895d44a11fa163dc3ce780d512bb3391`).
+The result has a new AVB hash footer (`algorithm NONE`), **not** Sony's
+signature or the stock GKI certificates. It is for an unlocked bootloader
+only. Host verification is not a device boot or vendor-module test. Keep
+your own matching stock `boot.img` for recovery; do not use this output on
+another variant or firmware without validating it separately.
+
+## Upstream: how do I submit patches to Android Common Kernels?
 
 1. BEST: Make all of your changes to upstream Linux. If appropriate, backport to the stable releases.
    These patches will be merged automatically in the corresponding common kernels. If the patch is already
